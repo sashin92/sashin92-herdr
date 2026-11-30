@@ -339,7 +339,7 @@ export default class PanePicker extends View {
           base(`pp-s-${r.w.id}`, 10)
             .on_click(toggle(r))
             .child(chevron(r.open))
-            .child(h_flex().size(18).flex_none().rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...r.w.name][0]?.toUpperCase() ?? "?"))
+            .child(h_flex().size(18).flex_none().rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child((shared("space.icons") ?? {})[r.w.id] ? svg(shared("space.icons")[r.w.id]).size(12).text_color("#ffffff") : ([...r.w.name][0]?.toUpperCase() ?? "?")))
             .child(div().truncate().text_color(t.foreground).when(r.w.active, (d) => d.font_semibold()).child(r.w.name))
             .when(!!r.w.status, (el) => el.child(this.glyph(t, r.w.status)))
             .child(div().flex_1()),

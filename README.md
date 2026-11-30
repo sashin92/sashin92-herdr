@@ -103,6 +103,7 @@ space 아래에 그 space의 에이전트가 달려 나옵니다.
 - space 줄: 색 아이콘, 이름. git 정보(저장소, 브랜치, 앞섬/뒤처짐)가 있으면 이름 아래 둘째 줄에 표시하고, 각 줄은 넘치면 말줄임. `main`/`master`이거나 이름과 같은 브랜치는 생략해서 한 줄
 - 글자 크기는 Settings의 터미널 글꼴 크기를 따라감 (글꼴 크기 − 1, 지금은 11 → 10). 차이는 `home/layouts/main-gap0.json`에서 `spaces-agents`의 `font_offset`으로 조절
 - 지금 있는 space 줄은 옅은 강조색 배경
+- space 아이콘은 이름 첫 글자가 기본. space 줄을 오른쪽 클릭해 `Change icon`을 고르면 준비된 아이콘(터미널, 서버, 폴더, Docker, Python 등 47가지) 중에서 고를 수 있고, 맨 앞의 글자 칸을 고르면 기본으로 돌아감. `Alt+s` 목록에도 같은 아이콘이 나옴
 - 에이전트 줄: 프로그램 아이콘, 이름, 상태가 바뀐 뒤 지난 시간, 상태
 - 에이전트 이름이 한 줄에 안 들어가면 두 줄로 나누고, 두 줄도 넘으면 말줄임 (마우스를 올리면 전체 이름)
 - 상태 표시: 작업 중(돌아가는 원), 대기(빈 원), 확인 필요(`Needs you`)
@@ -191,4 +192,4 @@ Linux는 `install-linux.sh`에 같은 옵션을 쓰고, Windows는 `-Backups`, `
 
 ## 라이선스
 
-`spaces-agents`, `pane-picker`, `machine-menu`, `confirm-choice`, `files-transfer`, `sidebar-header`, `sidebar-footer`, `status-bar`, `tabs-slim`, `main-gap0` 레이아웃은 Herdr 기본 mod와 레이아웃을 고친 것입니다. Herdr는 Apache 2.0이고 전문은 `LICENSE-Apache-2.0`에 있습니다.
+`spaces-agents`, `pane-picker`, `machine-menu`, `space-menu`, `confirm-choice`, `files-transfer`, `sidebar-header`, `sidebar-footer`, `status-bar`, `tabs-slim`, `main-gap0` 레이아웃은 Herdr 기본 mod와 레이아웃을 고친 것입니다. Herdr는 Apache 2.0이고 전문은 `LICENSE-Apache-2.0`에 있습니다.
