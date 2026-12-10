@@ -1,5 +1,6 @@
-// The head of the sidebar: buttons only, on the right. Whether spaces fold by
-// themselves (shared "spaces.autofold", read by spaces-agents), a + for a new
+// The head of the sidebar: buttons only, on the right. Whether spaces are listed
+// by machine or by activity (shared "spaces.view") and whether they fold by
+// themselves (shared "spaces.autofold"), both read by spaces-agents, a + for a new
 // space when no machine header in the list has one, search, and the sidebar's fold.
 // The Herdr icon and name are left out, and the buttons are sized for the
 // 30px row that lines up with the tab bar.
@@ -55,7 +56,8 @@ export default class SidebarHeader extends View {
     const mac = window()?.platform === "macos";
     const auto = shared("spaces.autofold") !== false;
     // The list groups spaces under a header per machine, each with its own +, once there is another machine.
-    const headed = machines().some((m) => m.name) || spaces().some((s) => s.machine);
+    const activity = shared("spaces.view") === "activity";
+    const headed = !activity && (machines().some((m) => m.name) || spaces().some((s) => s.machine));
     return h_flex()
       .size_full()
       .bg(t.chrome)
@@ -66,6 +68,8 @@ export default class SidebarHeader extends View {
       // Room for the traffic lights, which sit over this row in a window.
       .when(mac && !window()?.fullscreen && !collapsed, (el) => el.pl(76))
       .when(!collapsed, (el) => el.child(div().flex_1()))
+      .when(!collapsed, (el) => el.child(this.button("view", "clock", () => setShared("spaces.view", activity ? "machines" : "activity"), activity ? t.accent : t.dim)
+        .tooltip(activity ? "Spaces by activity: the one whose agent changed last is on top. Click to list them by machine." : "Spaces by machine. Click to list them by activity.")))
       .when(!collapsed, (el) => el.child(this.button("autofold", "mods/spaces-agents/autofold.svg", () => setShared("spaces.autofold", !auto), auto ? t.accent : t.dim)
         .tooltip(auto ? "Spaces fold by themselves: only the one you're in stays unfolded. Click to turn off." : "Spaces stay as you fold them. Click to fold them by themselves.")))
       .when(!collapsed && !headed, (el) => el.child(this.button("space-new", "plus", () => run("space.new")).tooltip("New space")))

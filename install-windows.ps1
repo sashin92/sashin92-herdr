@@ -14,6 +14,8 @@
 #   keys      home\keys.json is merged into the home's keys.json: its keys are set,
 #             the rest stay. Whatever key closes a tab asks first from now on, and
 #             a key this sets is taken out of the more specific "terminal" section.
+#             A key this repo used to set and dropped is taken out while it still
+#             does what the repo set it to.
 #   settings  home\settings.json is merged into the home's settings.json.
 #   app       with Herdr running: each mod is checked, the two always-on mods are
 #             opened once per layout, the theme is picked and the layout is shown.
@@ -37,6 +39,8 @@ $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Source = Join-Path $Repo 'home'
 $Copied = @('mods', 'layouts', 'themes')
 $ReplacedActions = @{ 'tab.close' = 'mod.open:confirm-close-tab' }
+# Keys this repo once set and no longer does: taken out while they still do what it set.
+$RetiredKeys = '{"terminal":{"alt-up":{"command":"terminal.scroll","args":{"pages":-0.5}},"alt-down":{"command":"terminal.scroll","args":{"pages":0.5}}}}' | ConvertFrom-Json
 # Settings Windows doesn't read.
 $SkippedSettings = @('option_as_alt')
 $Layout = 'main-gap0'
@@ -211,6 +215,18 @@ foreach ($section in $wanted.PSObject.Properties) {
     if ((Has $mine $bind.Name) -and ($mine.PSObject.Properties[$bind.Name].Value -eq $bind.Value)) { continue }
     Say '.' "$($section.Name): $($bind.Name) -> $($bind.Value)"
     Set-Prop $mine $bind.Name $bind.Value
+  }
+}
+foreach ($section in $RetiredKeys.PSObject.Properties) {
+  if (-not (Has $keys $section.Name)) { continue }
+  $mine = $keys.PSObject.Properties[$section.Name].Value
+  $now = $wanted.PSObject.Properties[$section.Name]
+  foreach ($bind in $section.Value.PSObject.Properties) {
+    if (($null -ne $now) -and (Has $now.Value $bind.Name)) { continue }
+    if ((Has $mine $bind.Name) -and ((Shape $mine.PSObject.Properties[$bind.Name].Value) -eq (Shape $bind.Value))) {
+      Say '.' "$($section.Name): $($bind.Name) removed: this setup no longer sets it"
+      $mine.PSObject.Properties.Remove($bind.Name)
+    }
   }
 }
 foreach ($section in $keys.PSObject.Properties) {

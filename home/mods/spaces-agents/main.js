@@ -179,10 +179,7 @@ export default class Spaces extends View {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
-    // Agents: each one's last state and when it changed (ms), kept across restarts;
-    // the spaces whose agents are folded away (kept too) and the agents whose sub-agents are.
-    try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
-    if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
+    // Agents: the spaces whose agents are folded away (kept across restarts) and the agents whose sub-agents are.
     try { this.foldedSpaces = new Set(JSON.parse(localStorage.getItem("spaces.folded") ?? "[]")); } catch { this.foldedSpaces = new Set(); }
     // Spaces unfolded by hand while they fold by themselves: they stay open.
     try { this.pinned = new Set(JSON.parse(localStorage.getItem("spaces.pinned") ?? "[]")); } catch { this.pinned = new Set(); }
@@ -506,23 +503,6 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
-  // Stamps agents whose state changed. Done and idle count as one: looking at a
-  // finished agent turns done into idle, and looking isn't the agent doing anything.
-  track(list, now) {
-    let dirty = false;
-    for (const a of list) {
-      const st = a.status === "done" ? "idle" : a.status;
-      if (this.changed[a.address]?.s === st) continue;
-      this.changed[a.address] = { s: st, at: now };
-      dirty = true;
-    }
-    if (!dirty) return;
-    // Gone and old: the list alone is empty right after a start.
-    const listed = new Set(list.map((a) => a.address));
-    for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
-    localStorage.setItem("changed", JSON.stringify(this.changed));
-  }
-
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
   tree(all, addr, lead = []) {
     const kids = all.filter((k) => k.parent === addr && k.state === "live");
@@ -544,7 +524,6 @@ export default class Spaces extends View {
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     const now = Date.now();
-    this.track(list, now);
     const nested = new Set(list.flatMap((a) => this.tree(all, a.address).map((k) => k.t.address)));
     list = list.filter((a) => !nested.has(a.address));
     const tabCounts = new Map();
@@ -632,7 +611,7 @@ export default class Spaces extends View {
       const subs = this.tree(ag.all, a.address);
       const open = !this.foldedAgents.has(a.address);
       const pic = icon(a.program, 15, t.foreground);
-      const when = this.changed[a.address]?.at ?? 0;
+      const when = a.since ?? 0; // when its state last changed, as Herdr has it
       const idle = a.status === "idle" && !a.focused;
       const top = subs.map((k) => kidStatus(k.t, this.listed)).reduce((m, st) => ((RANK[st] ?? 0) > (RANK[m] ?? 0) ? st : m), null);
       // The fold chevron; folded, the count too, colored by the most urgent sub-agent.
@@ -710,13 +689,42 @@ export default class Spaces extends View {
     });
   }
 
+  // The machines top to bottom as drawn here, for agent-jump: Alt+[ ], Alt+1..9
+  // and Ctrl+1..9 go down this list, not Herdr's (which has machines only by name,
+  // an unreachable one among them). Set only on a change: setting re-renders every mod.
+  publishMachines(names) {
+    if (JSON.stringify(shared("sidebar.machines") ?? null) !== JSON.stringify(names)) setShared("sidebar.machines", names);
+  }
+
+  // The other way to list (shared "spaces.view", switched in the sidebar's header):
+  // by activity, the machines' spaces in one list, the one whose agent changed state last on top.
+  byActivity() {
+    return shared("spaces.view") === "activity";
+  }
+
+  // The order as drawn, for the keys: agent.next / agent.prev go down the agents'
+  // (setAgentOrder), and by activity agent-jump reads it from shared "sidebar.order"
+  // (by machine it works the order out itself, from "sidebar.machines").
+  publishOrder(rows, ag) {
+    const order = rows.flatMap((r) => ag.bySpace.get(r.w.id) ?? []).map((a) => a.address);
+    setAgentOrder(order);
+    const drawn = this.byActivity() ? { spaces: rows.map((r) => r.w.id), agents: order } : null;
+    if (JSON.stringify(shared("sidebar.order") ?? null) !== JSON.stringify(drawn)) setShared("sidebar.order", drawn);
+  }
+
   // The rows, under a header per machine once one isn't this computer. Each
   // space's row is followed by its agents' (not on the rail).
   grouped(t, collapsed) {
-    const rows = this.ordered();
+    let rows = this.ordered();
     const ag = this.agentState();
-    // agent.next / agent.prev go down this list.
-    setAgentOrder(rows.flatMap((r) => ag.bySpace.get(r.w.id) ?? []).map((a) => a.address));
+    const activity = this.byActivity();
+    if (activity) {
+      // Latest change first, in a space and among the spaces; those without agents stay last, as they were.
+      const at = (a) => a?.since ?? 0;
+      for (const [id, list] of ag.bySpace) ag.bySpace.set(id, list.map((a, n) => ({ a, n })).sort((x, y) => at(y.a) - at(x.a) || x.n - y.n).map((x) => x.a));
+      const last = (r) => at(ag.bySpace.get(r.w.id)?.[0]);
+      rows = rows.map((r, n) => ({ r: { ...r, tree: null }, n })).sort((x, y) => last(y.r) - last(x.r) || x.n - y.n).map((x) => x.r);
+    }
     // A fold made by hand in the space you were in ends when you leave it.
     if (this.auto()) {
       const stale = [...this.foldedSpaces].filter((id) => !rows.some((r) => r.w.id === id && r.w.active));
@@ -748,8 +756,10 @@ export default class Spaces extends View {
     };
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(fs(12)).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     // Without machine headers nothing in the list starts a space: the sidebar's header has a + then.
-    this.headed = remote.length > 0;
+    this.headed = remote.length > 0 && !activity;
     if (!remote.length) {
+      this.publishMachines([null]);
+      this.publishOrder(rows, ag);
       if (loading(null) && !rows.length) return [loadingRow(null)];
       const { cells, first } = drawAll(rows);
       this.activeAt = first;
@@ -766,11 +776,20 @@ export default class Spaces extends View {
     }
     const down = m => this.lost.has(m);
     const machineNames = [null, ...remote.filter(m => !down(m)), ...remote.filter(down)];
+    this.publishMachines(machineNames);
+    // By activity, a machine's spaces join the one list on top; it keeps its header, with its
+    // spaces under it, only while something there is to do or to see (not connected, rebuilt, no space yet).
+    const joined = m => activity && (!m || machineOf(m)?.state === "connected") && !this.rebuilt(machineOf(m)) && !this.reconnecting[m]
+      && rows.some(r => (r.w.machine ?? null) === m);
+    const top = drawAll(rows.filter(r => joined(r.w.machine ?? null)));
+    this.activeAt = top.first;
+    before = top.cells.length;
+    this.publishOrder([...rows.filter(r => joined(r.w.machine ?? null)), ...machineNames.filter(m => !joined(m)).flatMap(m => rows.filter(r => (r.w.machine ?? null) === m))], ag);
     const firstDown = remote.find(down);
     const divider = collapsed
       ? railCell(div().w(RAIL_CELL).h(1).mt(8).mb(2).bg(t.border))
       : h_flex().h(24).flex_none().mt(8).px(8).items_center().border_t(1).border_color(t.border).text_size(fs(11)).text_color(t.dim).child("Unreachable");
-    return machineNames.flatMap((m) => {
+    return [...top.cells, ...machineNames.filter(m => !joined(m)).flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
       const machine = machineOf(m);
@@ -847,7 +866,7 @@ export default class Spaces extends View {
       if (!folded && first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
       return [...lead, ...items];
-    });
+    })];
   }
 
   // Only what's unusual, on a line of its own under the name: "herdr \u00b7 spike \u21912 \u21931".
@@ -909,7 +928,8 @@ export default class Spaces extends View {
       })
       .on_mouse_move((_e, cx) => {
         const source = spaces().find(s => s.id === this.pressed);
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
+        // By activity the order isn't the person's to drag.
+        const over = source && (this.byActivity() ? source.id === w.id : (source.machine ?? null) === (w.machine ?? null)) ? w.id : null;
         if (this.pressed !== null && this.over !== over) {
           this.over = over;
           cx.notify();
@@ -941,6 +961,8 @@ export default class Spaces extends View {
           .child(v_flex().flex_1().min_w(0)
             .child(div().truncate().line_height(`${Math.round(fs(12) * 1.35)}px`).text_color(t.foreground).child(w.name))
             .when(Boolean(git), el => el.child(git)))
+          // No machine header says where it is then.
+          .when(this.byActivity() && Boolean(w.machine), el => el.child(div().flex_none().max_w(80).truncate().text_size(fs(10.5)).text_color(t.dim).child(w.machine)))
           .when(n > 0, el => el.child(h_flex().id(`space-fold-${w.id}`).flex_none().h(18).px(3).gap(3).items_center().rounded(4)
             .text_size(fs(11)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_mouse_down("left", () => { this.foldPress = w.id; })

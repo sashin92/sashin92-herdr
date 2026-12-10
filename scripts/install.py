@@ -10,7 +10,9 @@ what differs, so a second run reports nothing to do.
   keys      home/keys.json is merged into the home's keys.json: its keys are
             set, the rest stay. Whatever key closes a tab asks first from now
             on, and a key this sets is taken out of the more specific
-            "terminal" section, where it would win over "global".
+            "terminal" section, where it would win over "global". A key this
+            repo used to set and dropped is taken out while it still does
+            what the repo set it to.
   settings  home/settings.json is merged into the home's settings.json.
   app       with Herdr running: each mod is checked, the two always-on mods
             are opened once per layout, the theme is picked and the layout
@@ -42,6 +44,13 @@ SOURCE = os.path.join(REPO, "home")
 COPIED = ("mods", "layouts", "themes")
 # An action a key already has, and what that key does instead.
 REPLACED_ACTIONS = {"tab.close": "mod.open:confirm-close-tab"}
+# Keys this repo once set and no longer does: taken out while they still do what it set.
+RETIRED_KEYS = {
+    "terminal": {
+        "alt-up": {"command": "terminal.scroll", "args": {"pages": -0.5}},
+        "alt-down": {"command": "terminal.scroll", "args": {"pages": 0.5}},
+    },
+}
 # Settings only one platform reads.
 PLATFORM_SETTINGS = {"option_as_alt": "macos"}
 LAYOUT = "main-gap0"
@@ -131,6 +140,11 @@ def merge_keys(run):
             if mine.get(key) != action:
                 run.say(".", f"{section}: {key} -> {action}" + (f" (was {mine[key]})" if key in mine else ""))
                 mine[key] = action
+    for section, binds in RETIRED_KEYS.items():
+        for key, action in binds.items():
+            if key not in wanted.get(section, {}) and keys.get(section, {}).get(key) == action:
+                run.say(".", f"{section}: {key} removed: this setup no longer sets it")
+                del keys[section][key]
     for section, binds in keys.items():
         if not isinstance(binds, dict):
             continue
